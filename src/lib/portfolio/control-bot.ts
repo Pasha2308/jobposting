@@ -85,21 +85,21 @@ export async function handlePortfolioBotUpdate(update: TelegramUpdate, deps: Bot
     return;
   }
   if (command === '/fetch') await runFetch(user.id, chatId, deps);
+  else if (command === '/backfill') await runFetch(user.id, chatId, deps, true);
   else if (command === '/status') await sendStatus(chatId, deps);
   else if (command === '/linkedin') await deliverNextLinkedInBatch(env, store, messenger, chatId);
   else if (command === '/x') await deliverNextXBatch(env, store, messenger, chatId);
   else if (command === '/done') await acknowledgeAndContinue(env, store, messenger);
   else if (command === '/done_x') await acknowledgeXAndContinue(env, store, messenger);
   else if (command === '/retry_x') { const batch = await store.currentXDeliveryBatch(); if (batch != null) await store.prepareXDeliveryRetry(batch); await deliverNextXBatch(env, store, messenger, chatId); }
-  else await messenger.sendMessage(chatId, 'Commands: /start, /fetch, /status, /linkedin, /done, /x, /done_x, /retry_x.');
+  else await messenger.sendMessage(chatId, 'Commands: /start, /fetch, /backfill, /status, /linkedin, /done, /x, /done_x, /retry_x.');
 }
 
-async function runFetch(userId: number, chatId: number, deps: BotDeps): Promise<void> {
+async function runFetch(userId: number, chatId: number, deps: BotDeps, fullBackfill = false): Promise<void> {
   const { env, store, messenger } = deps;
   // The two-day first-scan window is intentional: public feeds can contain
   // hundreds of old postings and a historical import can outlive one webhook
   // invocation. Later runs use source checkpoints and still read every new item.
-  const fullBackfill = false;
   const runId = await store.startPortfolioSearch(userId, fullBackfill);
   if (!runId) {
     await messenger.sendMessage(chatId, 'A job search is already running. Use /status to check its progress.');
