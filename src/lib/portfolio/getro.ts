@@ -390,6 +390,17 @@ async function fetchCompanySource(
   } else {
     throw new Error('Custom ATS source has no approved adapter; it was not fetched.');
   }
+  const indiaFocusedBoards = new Set([
+    'okta', 'zscaler', 'meesho', 'databricks', 'weekdayworks', 'rubrik', 'stripe',
+    'hevodata', 'sarvam', 'inmobi', 'zeta', 'gitlab', 'sprinto', 'fivetran',
+    'netradyne', 'toast', 'netskope', 'acceldata', 'elastic', 'jumpcloud',
+    'mindtickle', 'twilio', 'coinbase', 'druva', 'bolna', 'groww', 'cloudflare',
+    'datadog', 'gushwork', 'spotdraft',
+  ]);
+  if (indiaFocusedBoards.has(companySource.board_identifier.toLowerCase())) {
+    const indiaLocation = /\b(india|bengaluru|bangalore|hyderabad|pune|mumbai|gurugram|gurgaon|noida|chennai|delhi|karnataka|maharashtra|telangana)\b/i;
+    jobs = jobs.filter((job) => job.locations?.some((location) => indiaLocation.test(location)));
+  }
   let created = 0;
   for (let index = 0; index < jobs.length; index += 1) {
     if (await createFromJob(store, source, jobs[index]!, env.siteUrl, undefined, stats)) created += 1;
