@@ -150,6 +150,17 @@ export function isLinkedInPostUrl(value: string | null | undefined): boolean {
   }
 }
 
+/** Public LinkedIn job-detail URL supplied as the candidate application route. */
+export function isLinkedInJobUrl(value: string | null | undefined): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && isLinkedInHost(url.hostname) && /^\/jobs\/view\/\d+\/?$/.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export function slugify(input: string): string {
   return input
     .normalize('NFKD')
@@ -201,8 +212,7 @@ export function linkedInPostUrl(sourceUrl: string | null): string | null {
   const normalized = normalizeSourceUrl(sourceUrl);
   if (!normalized) return null;
   try {
-    const host = new URL(normalized).hostname;
-    return host === 'linkedin.com' || host.endsWith('.linkedin.com') || isLinkedInShortPostUrl(normalized) ? normalized : null;
+    return isLinkedInPostUrl(normalized) ? normalized : null;
   } catch {
     return null;
   }

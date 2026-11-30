@@ -152,6 +152,21 @@ describe('Telegram capture bot', () => {
     expect(store.opportunities[0].application_instructions).toMatch(/original LinkedIn post/i);
   });
 
+  it('accepts a LinkedIn job URL first, then uses it as the direct application route', async () => {
+    const { store } = await seedStore();
+    const messenger = new RecordingMessenger();
+    const ai = fakeAI({ application_method: 'none', application_url: null, recruitment_email: null, application_instructions: null });
+    const jobUrl = 'https://www.linkedin.com/jobs/view/4494511290/?trackingId=test';
+    await handleTelegramUpdate(messageUpdate(26, jobUrl), { store, ai, env: testEnv(), messenger });
+    expect(store.captures[0].status).toBe('awaiting_text');
+
+    await handleTelegramUpdate(messageUpdate(27, SAMPLE_TEXT), { store, ai, env: testEnv(), messenger });
+    expect(store.opportunities).toHaveLength(1);
+    expect(store.opportunities[0].application_method).toBe('external_url');
+    expect(store.opportunities[0].application_url).toBe(jobUrl);
+    expect(store.opportunities[0].source_type).toBe('company_website');
+  });
+
   it('rejects lnkd.in links outside the post-share path without creating captures', async () => {
     const { store } = await seedStore();
     const messenger = new RecordingMessenger();

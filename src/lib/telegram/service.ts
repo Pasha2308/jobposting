@@ -2,7 +2,7 @@ import type { AIProvider } from '../ai/provider';
 import type { AppEnv } from '../env';
 import type { Store } from '../store/types';
 import type { OpportunityWithRelations, SourceCapture } from '../domain/types';
-import { canonicalSourceKey, extractLinkedInPostId, isLinkedInPostUrl, normalizeSourceUrl } from '../domain/url';
+import { canonicalSourceKey, extractLinkedInPostId, isLinkedInJobUrl, isLinkedInPostUrl, normalizeSourceUrl } from '../domain/url';
 import { generateComments } from '../domain/comments';
 import { processCapture, submitCapture, textSourceKey } from '../services/capture';
 import { ingestLinkedInUrl } from '../services/ingest-source';
@@ -213,6 +213,31 @@ async function handleMessage(message: TelegramMessage, deps: TelegramDeps): Prom
   // URL-first ingestion. The capture is persisted before retrieval, so the URL
   // survives any external failure. Copied text remains the fallback.
   if (bodyWithoutUrl.length < 40) {
+    if (isLinkedInJobUrl(normalizedUrl)) {
+      const submitted = await submitCapture(store, {
+        sourceUrl: urlCandidate,
+        rawText: 'LinkedIn job URL saved; awaiting the copied job description from Telegram.',
+        sourceType: 'company_website',
+        actor: `telegram:${userId}`,
+        telegramUserId: userId,
+        telegramChatId: chatId,
+        telegramMessageId: message.message_id,
+        preserveSourceUrl: true,
+      });
+      await store.updateCapture(submitted.capture.id, {
+        raw_text: '',
+        status: 'awaiting_text',
+        retrieval_status: 'skipped',
+        retrieval_method: null,
+        retrieved_at: null,
+      });
+      await messenger.sendMessage(
+        chatId,
+        'Got the LinkedIn job URL. Now paste the job description text. Candidates will use this exact job URL to apply.',
+        { disable_web_page_preview: true },
+      );
+      return;
+    }
     if (!isLinkedInPostUrl(normalizedUrl)) {
       await messenger.sendMessage(
         chatId,
@@ -306,7 +331,7 @@ async function handleMessage(message: TelegramMessage, deps: TelegramDeps): Prom
     const submitted = await submitCapture(store, {
       sourceUrl: urlCandidate,
       rawText: bodyWithoutUrl,
-      sourceType: 'linkedin_post',
+      sourceType: isLinkedInJobUrl(normalizedUrl) ? 'company_website' : 'linkedin_post',
       actor: `telegram:${userId}`,
       telegramUserId: userId,
       telegramChatId: chatId,

@@ -4,6 +4,7 @@ import {
   extractLinkedInPostId,
   isSafeEmail,
   isLinkedInPostUrl,
+  isLinkedInJobUrl,
   isLinkedInShortPostUrl,
   isValidHttpUrl,
   normalizeEmail,
@@ -98,6 +99,14 @@ describe('LinkedIn post ids', () => {
   it('returns null for non-post URLs', () => {
     expect(extractLinkedInPostId('https://example.com/careers')).toBeNull();
     expect(extractLinkedInPostId('https://www.linkedin.com/company/acme')).toBeNull();
+  });
+
+  it('recognises LinkedIn job-detail URLs separately from posts', () => {
+    const job = 'https://www.linkedin.com/jobs/view/4494511290/?trackingId=abc';
+    expect(isLinkedInJobUrl(job)).toBe(true);
+    expect(isLinkedInPostUrl(job)).toBe(false);
+    expect(linkedInPostUrl(job)).toBeNull();
+    expect(isLinkedInJobUrl('https://www.linkedin.com/jobs/search/?keywords=engineer')).toBe(false);
   });
 
   it('canonical keys prefer the LinkedIn post id', () => {

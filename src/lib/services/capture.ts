@@ -1,7 +1,7 @@
 import type { AIProvider, ExtractionRequest } from '../ai/provider';
 import { AIError } from '../ai/provider';
 import { validateExtraction, validateForPublication, type ExtractionOutput, captureInputSchema } from '../domain/validation';
-import { buildOpportunitySlug, canonicalSourceKey, extractLinkedInPostId, isLinkedInShortPostUrl, linkedInPostUrl, normalizeEmail, normalizeSourceUrl, safeOutboundUrl, slugify } from '../domain/url';
+import { buildOpportunitySlug, canonicalSourceKey, extractLinkedInPostId, isLinkedInJobUrl, isLinkedInShortPostUrl, linkedInPostUrl, normalizeEmail, normalizeSourceUrl, safeOutboundUrl, slugify } from '../domain/url';
 import { checkDuplicates, type DuplicateCandidate } from '../domain/duplicates';
 import { computeCompleteness } from '../domain/completeness';
 import type {
@@ -671,6 +671,14 @@ function normaliseApplication(
   const careersUrl: string | null = null;
   const email = normalizeEmail(opening.recruitment_email);
   let instructions = opening.application_instructions?.trim() || null;
+
+  // A LinkedIn job-detail URL is already a direct application destination.
+  // Prefer the exact user-supplied job URL over an AI guess from copied text.
+  if (isLinkedInJobUrl(capture.source_url)) {
+    method = 'external_url';
+    applicationUrl = safeOutboundUrl(capture.source_url);
+    instructions = instructions ?? 'Open the original LinkedIn job listing to review the employer’s application steps.';
+  }
 
   if (method === 'external_url' && !applicationUrl) {
     warnings.push('The AI selected an external application URL but did not provide a valid URL.');
