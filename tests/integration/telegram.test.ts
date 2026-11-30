@@ -63,8 +63,10 @@ describe('Telegram capture bot', () => {
     const preview = messenger.sent.find((entry) => entry.text.includes('Opportunity preview'));
     expect(preview).toBeTruthy();
     expect(preview?.options?.reply_markup?.inline_keyboard.flat().map((button) => button.text)).toEqual(
-      expect.arrayContaining(['Approve & Publish', 'Save Draft', 'Reject', 'Regenerate Comment']),
+      expect.arrayContaining(['Approve & Publish', 'Save Draft', 'Reject', 'Open Admin Review']),
     );
+    expect(preview?.text).toContain('Status: Not live yet — approve to publish');
+    expect(preview?.text).not.toContain('Comment (professional)');
   });
 
   it('processes each update id exactly once', async () => {

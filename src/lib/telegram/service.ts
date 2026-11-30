@@ -523,7 +523,7 @@ async function sendPreview(
   warnings: string[],
   deps: TelegramDeps,
 ): Promise<void> {
-  const { store, env, messenger } = deps;
+  const { env, messenger } = deps;
   if (!opportunity) {
     await messenger.sendMessage(
       chatId,
@@ -533,8 +533,6 @@ async function sendPreview(
     return;
   }
 
-  const comments = latestComments(await store.listComments(opportunity.id));
-  const comment = comments.find((c) => c.style === 'professional') ?? comments[0];
   const salary =
     opportunity.salary_min != null || opportunity.salary_max != null
       ? `${opportunity.currency ?? ''} ${opportunity.salary_min ?? ''}${opportunity.salary_max != null ? `–${opportunity.salary_max}` : ''}`.trim()
@@ -555,10 +553,9 @@ async function sendPreview(
     ),
     `Salary: ${escapeHtml(salary)}`,
     `Application: ${escapeHtml(opportunity.application_method)}`,
+    '<b>Status: Not live yet — approve to publish</b>',
     '',
     escapeHtml(opportunity.summary ?? 'No summary extracted.'),
-    '',
-    comment ? `<b>Comment (${escapeHtml(comment.style)})</b>\n${escapeHtml(comment.body)}` : '',
     warnings.length ? `\n⚠️ ${warnings.slice(0, 4).map((w) => escapeHtml(w)).join('\n⚠️ ')}` : '',
   ].filter(Boolean);
 
@@ -577,7 +574,6 @@ async function sendPreview(
     ],
     [
       { text: 'Reject', callback_data: `rej:${opportunity.id}` },
-      { text: 'Regenerate Comment', callback_data: `regen:${opportunity.id}` },
     ],
     [{ text: 'Open Admin Review', url: `${env.siteUrl}/admin/opportunities/${opportunity.id}` }],
   ];
