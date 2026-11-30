@@ -167,6 +167,44 @@ describe('Telegram capture bot', () => {
     expect(store.opportunities[0].source_type).toBe('company_website');
   });
 
+  it('repairs obvious labelled JD fields when the free model overlooks them', async () => {
+    const { store } = await seedStore();
+    const messenger = new RecordingMessenger();
+    const ai = fakeAI({
+      company_name: 'Draperu', location: null, city: null, work_mode: 'unspecified',
+      employment_type: 'unspecified', salary_min: null, salary_max: null, currency: null,
+      salary_period: 'unspecified', experience_min_years: null, experience_max_years: null,
+      recruitment_email: null,
+    });
+    const jobUrl = 'https://www.linkedin.com/jobs/view/4494511290/?trackingId=test';
+    const jd = `## About the job
+**Founder's Office Associate DraperU India ·&#x20;**
+**Hyderabad (Gachibowli) ·&#x20;** Full-time, on-site · 6 days a week
+Experience: 2–4 years, with startup experience
+CTC: ₹4.5–7 LPA
+About DraperU India
+We run founder programs and a startup community in Hyderabad.
+How to Apply
+Send your resume to headofpeople@india.draperu.com.`;
+
+    await handleTelegramUpdate(messageUpdate(28, `${jobUrl}\n${jd}`), { store, ai, env: testEnv(), messenger });
+    const opportunity = store.opportunities[0];
+    expect(opportunity.company_id).toBeTruthy();
+    expect((await store.getCompanyById(opportunity.company_id!))?.name).toBe('DraperU India');
+    expect(opportunity.location_text).toBe('Hyderabad (Gachibowli)');
+    expect(opportunity.city).toBe('Hyderabad');
+    expect(opportunity.work_mode).toBe('onsite');
+    expect(opportunity.employment_type).toBe('full_time');
+    expect(opportunity.experience_min_years).toBe(2);
+    expect(opportunity.experience_max_years).toBe(4);
+    expect(opportunity.salary_min).toBe(450000);
+    expect(opportunity.salary_max).toBe(700000);
+    expect(opportunity.currency).toBe('INR');
+    expect(opportunity.salary_period).toBe('annual');
+    expect(opportunity.recruitment_email).toBe('headofpeople@india.draperu.com');
+    expect(opportunity.application_url).toBe(jobUrl);
+  });
+
   it('rejects lnkd.in links outside the post-share path without creating captures', async () => {
     const { store } = await seedStore();
     const messenger = new RecordingMessenger();

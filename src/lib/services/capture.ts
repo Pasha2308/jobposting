@@ -191,8 +191,9 @@ export async function processCapture(
 
   try {
     const categories = await store.listCategories({ activeOnly: false });
+    const cleanedSourceText = cleanPastedJobText(capture.raw_text);
     const request = {
-      sourceText: capture.raw_text,
+      sourceText: cleanedSourceText,
       sourceUrl: capture.source_url,
       submittedCompany: capture.submitted_company,
       categorySlugs: categories.map((c) => ({ slug: c.slug, name: c.name })),
@@ -211,7 +212,7 @@ export async function processCapture(
     if (!validated.ok) {
       throw new AIError('invalid_response', `The AI response failed validation: ${validated.issues.join('; ')}`, true);
     }
-    const extraction = validated.value;
+    const extraction = repairObviousJobFields(validated.value, cleanedSourceText);
 
     if (!extraction.is_genuine_opportunity || !extraction.openings || extraction.openings.length === 0) {
       const updated = await store.updateCapture(captureId, {
@@ -616,6 +617,75 @@ export function resolveCategory(slugOrName: string | null | undefined, categorie
     categories.find((c) => slugify(c.name) === slugify(value)) ??
     null
   );
+}
+
+/**
+ * Telegram copy/paste can contain Markdown and HTML character entities. Keep
+ * the stored evidence untouched, but give extraction a clean, readable copy.
+ */
+export function cleanPastedJobText(value: string): string {
+  return value
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, decimal: string) => String.fromCodePoint(Number(decimal)))
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#39;/gi, "'")
+    .replace(/\*\*|__/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * Free models sometimes return valid JSON while overlooking plainly labelled
+ * facts. Repair only high-confidence facts explicitly present in the JD.
+ */
+export function repairObviousJobFields(extraction: ExtractionOutput, sourceText: string): ExtractionOutput {
+  const text = cleanPastedJobText(sourceText);
+  const aboutMatches = [...text.matchAll(/^\s*About\s+([^\n]{2,100})\s*$/gim)]
+    .map((match) => match[1]!.replace(/[·|]+$/, '').trim())
+    .filter((name) => !/^(the\s+)?(job|role|position|opportunity|company|team)$/i.test(name));
+  const explicitCompany = aboutMatches[0] ?? null;
+  const locationMatch = text.match(/\b(Hyderabad(?:\s*\([^)\n]{1,60}\))?|Bengaluru|Bangalore|Mumbai|Pune|Chennai|Gurugram|Gurgaon|Noida|New Delhi|Delhi)/i);
+  const location = locationMatch?.[1]?.trim() ?? null;
+  const range = '(\\d+(?:\\.\\d+)?)\\s*[–—-]\\s*(\\d+(?:\\.\\d+)?)';
+  const experienceMatch = text.match(new RegExp(`(?:experience\\s*:?\\s*)?${range}\\s*(?:years?|yrs?)`, 'i'));
+  const salaryMatch = text.match(new RegExp(`(?:ctc|salary|compensation)?\\s*:?\\s*(?:₹|inr\\s*)?${range}\\s*(lpa|lakhs?(?:\\s+per\\s+annum)?|crores?|cr\\b|k\\b)`, 'i'));
+  const emailMatch = text.match(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i);
+  const recruitmentEmail = normalizeEmail(emailMatch?.[0]);
+  const salaryUnit = salaryMatch?.[3]?.toLowerCase() ?? '';
+  const salaryMultiplier = /crore|\bcr\b/.test(salaryUnit) ? 10_000_000 : /lpa|lakh/.test(salaryUnit) ? 100_000 : /\bk\b/.test(salaryUnit) ? 1_000 : 1;
+  const salaryMin = salaryMatch ? Number(salaryMatch[1]) * salaryMultiplier : null;
+  const salaryMax = salaryMatch ? Number(salaryMatch[2]) * salaryMultiplier : null;
+  const workMode = /\b(on[ -]?site|work\s+from\s+office|wfo)\b/i.test(text)
+    ? 'onsite'
+    : /\bhybrid\b/i.test(text) ? 'hybrid' : /\bremote\b/i.test(text) ? 'remote' : null;
+  const employmentType = /\bfull[ -]?time\b/i.test(text)
+    ? 'full_time'
+    : /\bpart[ -]?time\b/i.test(text) ? 'part_time' : /\bintern(ship)?\b/i.test(text) ? 'internship' : /\bcontract\b/i.test(text) ? 'contract' : null;
+
+  const openings = extraction.openings.map((opening) => ({
+    ...opening,
+    company_name: explicitCompany ?? opening.company_name,
+    location: opening.location ?? location,
+    city: opening.city ?? (location ? location.replace(/\s*\([^)]*\)\s*$/, '') : null),
+    work_mode: opening.work_mode === 'unspecified' && workMode ? workMode : opening.work_mode,
+    employment_type: opening.employment_type === 'unspecified' && employmentType ? employmentType : opening.employment_type,
+    experience_min_years: opening.experience_min_years ?? (experienceMatch ? Number(experienceMatch[1]) : null),
+    experience_max_years: opening.experience_max_years ?? (experienceMatch ? Number(experienceMatch[2]) : null),
+    salary_min: opening.salary_min ?? salaryMin,
+    salary_max: opening.salary_max ?? salaryMax,
+    currency: opening.currency ?? (salaryMatch ? 'INR' : null),
+    salary_period: opening.salary_period === 'unspecified' && salaryMatch ? 'annual' as const : opening.salary_period,
+    recruitment_email: opening.recruitment_email ?? recruitmentEmail,
+  }));
+
+  return {
+    ...extraction,
+    company_name: explicitCompany ?? extraction.company_name,
+    openings,
+  };
 }
 
 async function resolveCompany(
