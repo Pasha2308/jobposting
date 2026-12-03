@@ -68,7 +68,7 @@ export async function deliverNextLinkedInBatch(
       const copy = draft.includes(publicUrl)
         ? draft
         : `${draft}\n\nApply through Hustler Community: ${publicUrl}`;
-      const text = `📌 Ready-to-copy LinkedIn post · ${opportunity.job_code ?? opportunity.slug}\n\n${copy}`;
+      const text = copy;
       const message = await sendWithRateLimitRetry(messenger, chatId, text);
       await store.setLinkedInDeliveryState(opportunity.id, 'sent', { telegramMessageId: message.message_id });
       sent += 1;

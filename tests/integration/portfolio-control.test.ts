@@ -275,7 +275,8 @@ describe('portfolio control bot', () => {
     const messenger = new RecordingMessenger();
     const first = await deliverNextLinkedInBatch(env, store, messenger, -10012345, 0);
     expect(first.sent).toBe(15);
-    const firstPost = messenger.sent.find((item) => item.text.startsWith('📌 Ready-to-copy LinkedIn post'))?.text ?? '';
+    const firstPost = messenger.sent.find((item) => item.text.includes('LOOKING FOR A FOUNDING FULL STACK ENGINEER ROLE?'))?.text ?? '';
+    expect(firstPost).not.toContain('Ready-to-copy LinkedIn post');
     expect(firstPost).toContain('LOOKING FOR A FOUNDING FULL STACK ENGINEER ROLE?');
     expect(firstPost).toContain(`${env.siteUrl}/opportunities/${original.job_code}`);
     expect(firstPost.split(`${env.siteUrl}/opportunities/${original.job_code}`).length - 1).toBe(1);
@@ -283,15 +284,15 @@ describe('portfolio control bot', () => {
     await expect(store.linkedinDeliveryCounts().then((counts) => counts.sent)).resolves.toBe(15);
 
     await acknowledgeAndContinue(env, store, messenger, first.batchNumber!, 0);
-    expect(messenger.sent.filter((item) => item.text.startsWith('📌 '))).toHaveLength(30);
+    expect(messenger.sent.filter((item) => item.text.includes('/opportunities/'))).toHaveLength(30);
     const secondBatch = await store.currentLinkedInDeliveryBatch();
     expect(secondBatch).toBeGreaterThan(first.batchNumber!);
     await acknowledgeAndContinue(env, store, messenger, secondBatch!, 0);
-    expect(messenger.sent.filter((item) => item.text.startsWith('📌 '))).toHaveLength(31);
+    expect(messenger.sent.filter((item) => item.text.includes('/opportunities/'))).toHaveLength(31);
     await acknowledgeAndContinue(env, store, messenger, await store.currentLinkedInDeliveryBatch() ?? undefined, 0);
-    const postsAfterEmpty = messenger.sent.filter((item) => item.text.startsWith('📌 ')).length;
+    const postsAfterEmpty = messenger.sent.filter((item) => item.text.includes('/opportunities/')).length;
     await handlePortfolioBotUpdate({ update_id: 3003, message: { message_id: 3003, from: { id: 111 }, chat: { id: -10012345, type: 'group' }, text: '/done' } }, { env, store, messenger });
-    expect(messenger.sent.filter((item) => item.text.startsWith('📌 '))).toHaveLength(postsAfterEmpty);
+    expect(messenger.sent.filter((item) => item.text.includes('/opportunities/'))).toHaveLength(postsAfterEmpty);
     expect(messenger.sent.at(-1)?.text).toContain('queue is empty');
   });
 });
