@@ -1,10 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
-import { completeCandidateEmailVerification, startCandidateEmailVerification } from '../../src/lib/services/candidate-apply';
+import { describe, expect, it } from 'vitest';
+import { recordCandidateApplicationAndContinue } from '../../src/lib/services/candidate-apply';
 import { processCapture, submitCapture } from '../../src/lib/services/capture';
 import { publishOpportunity } from '../../src/lib/services/publishing';
 import { buildLinkedInDraft } from '../../src/lib/portfolio/linkedin-draft';
 import { fakeAI, SAMPLE_TEXT, seedStore, SITE_URL } from '../helpers';
-import { resolveEnv } from '../../src/lib/env';
 
 async function publishedOpportunity() {
   const { store } = await seedStore();
@@ -36,91 +35,43 @@ describe('candidate apply capture and redirect', () => {
     expect(draft).not.toMatch(/&lt;|<\/?(?:div|p)>/i);
   });
 
-  it('stores no email before verification, then records one verified address and redirects', async () => {
+  it('stores a consented email and immediately returns the employer route', async () => {
     const { store, opportunity } = await publishedOpportunity();
-    const env = resolveEnv({ RESEND_API_KEY: 'test-api-key', CANDIDATE_EMAIL_FROM: 'jobs@verified.example', CANDIDATE_EMAIL_OTP_SECRET: 'test-only-secret-with-enough-entropy' });
-    let sentCode = '';
-    const fetchMock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as { text: string };
-      sentCode = body.text.match(/code is (\d{6})/)?.[1] ?? '';
-      return new Response('{}', { status: 200 });
+    const result = await recordCandidateApplicationAndContinue(
+      store,
+      opportunity.job_code!,
+      '  Candidate@Example.com ',
+      true,
+    );
+    expect(result.redirectTo).toBe('https://acme.test/careers/founding-engineer');
+    expect(store.candidateApplications).toHaveLength(1);
+    expect(store.candidateApplications[0]).toMatchObject({
+      email: 'candidate@example.com',
+      opportunity_id: opportunity.id,
     });
-    vi.stubGlobal('fetch', fetchMock);
-    try {
-      await startCandidateEmailVerification(store, env, opportunity.job_code!, '  Candidate@Example.com ', true, '127.0.0.1');
-      expect(store.candidateApplications).toHaveLength(0);
-      expect(store.candidateOtps.size).toBe(1);
-      const first = await completeCandidateEmailVerification(store, env, opportunity.job_code!, 'candidate@example.com', sentCode);
-      expect(first.redirectTo).toBe('https://acme.test/careers/founding-engineer');
-      expect(store.candidateApplications).toHaveLength(1);
-      expect(store.candidateApplications[0]?.email).toBe('candidate@example.com');
-      expect(store.candidateApplications[0]?.opportunity_id).toBe(opportunity.id);
-      expect(store.candidateApplications[0]?.verified_at).toBeTruthy();
-      expect(store.candidateOtps.size).toBe(0);
-      await expect(completeCandidateEmailVerification(store, env, opportunity.job_code!, 'candidate@example.com', sentCode))
-        .rejects.toMatchObject({ code: 'verification_failed' });
-      expect(store.candidateApplications).toHaveLength(1);
-    } finally { vi.unstubAllGlobals(); }
   });
 
-  it('rejects wrong and expired codes without saving an email', async () => {
+  it('updates the same candidate record when they apply again', async () => {
     const { store, opportunity } = await publishedOpportunity();
-    const env = resolveEnv({ RESEND_API_KEY: 'test-api-key', CANDIDATE_EMAIL_FROM: 'jobs@verified.example', CANDIDATE_EMAIL_OTP_SECRET: 'test-only-secret-with-enough-entropy' });
-    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
-    vi.stubGlobal('fetch', fetchMock);
-    try {
-      await startCandidateEmailVerification(store, env, opportunity.job_code!, 'candidate@example.com', true, '127.0.0.1');
-      await expect(completeCandidateEmailVerification(store, env, opportunity.job_code!, 'candidate@example.com', '123456'))
-        .rejects.toMatchObject({ code: 'verification_failed' });
-      expect(store.candidateApplications).toHaveLength(0);
-      const pending = [...store.candidateOtps.values()][0]!;
-      const expiredNow = new Date(Date.parse(pending.expires_at) + 1);
-      await expect(completeCandidateEmailVerification(store, env, opportunity.job_code!, 'candidate@example.com', '123456', expiredNow))
-        .rejects.toMatchObject({ code: 'verification_failed' });
-      expect(store.candidateApplications).toHaveLength(0);
-    } finally { vi.unstubAllGlobals(); }
+    await recordCandidateApplicationAndContinue(store, opportunity.job_code!, 'candidate@example.com', true);
+    await recordCandidateApplicationAndContinue(store, opportunity.job_code!, ' CANDIDATE@example.com ', true);
+    expect(store.candidateApplications).toHaveLength(1);
   });
 
-  it('rate limits email sends and does not deliver when the provider rejects the request', async () => {
+  it('rejects missing consent or an invalid email', async () => {
     const { store, opportunity } = await publishedOpportunity();
-    const env = resolveEnv({ RESEND_API_KEY: 'test-api-key', CANDIDATE_EMAIL_FROM: 'jobs@verified.example', CANDIDATE_EMAIL_OTP_SECRET: 'test-only-secret-with-enough-entropy' });
-    const providerFailure = vi.fn(async () => new Response('{}', { status: 503 }));
-    vi.stubGlobal('fetch', providerFailure);
-    try {
-      await expect(startCandidateEmailVerification(store, env, opportunity.job_code!, 'candidate@example.com', true, '127.0.0.1'))
-        .rejects.toMatchObject({ code: 'email_delivery_failed' });
-      expect(store.candidateApplications).toHaveLength(0);
-      expect(store.candidateOtpEvents).toHaveLength(1);
-    } finally { vi.unstubAllGlobals(); }
-  });
-
-  it('does not store consented email without an OTP request or valid code', async () => {
-    const { store, opportunity } = await publishedOpportunity();
-    const env = resolveEnv({ CANDIDATE_EMAIL_OTP_SECRET: 'test-only-secret-with-enough-entropy' });
-    await expect(completeCandidateEmailVerification(store, env, opportunity.job_code!, 'candidate@example.com', '123456'))
-      .rejects.toMatchObject({ code: 'verification_failed' });
+    await expect(recordCandidateApplicationAndContinue(store, opportunity.job_code!, 'candidate@example.com', false))
+      .rejects.toMatchObject({ code: 'consent_required' });
+    await expect(recordCandidateApplicationAndContinue(store, opportunity.job_code!, 'not-an-email', true))
+      .rejects.toMatchObject({ code: 'invalid_email' });
     expect(store.candidateApplications).toHaveLength(0);
   });
 
-  it('does not store the email when consent is absent or the listing is closed', async () => {
+  it('does not save an email for a closed listing', async () => {
     const { store, opportunity } = await publishedOpportunity();
-    const env = resolveEnv({ RESEND_API_KEY: 'test-api-key', CANDIDATE_EMAIL_FROM: 'jobs@verified.example', CANDIDATE_EMAIL_OTP_SECRET: 'test-only-secret-with-enough-entropy' });
-    await expect(startCandidateEmailVerification(store, env, opportunity.job_code!, 'candidate@example.com', false, '127.0.0.1'))
-      .rejects.toMatchObject({ code: 'consent_required' });
     await store.updateOpportunity(opportunity.id, { status: 'closed', closed_at: new Date().toISOString() });
-    await expect(startCandidateEmailVerification(store, env, opportunity.job_code!, 'candidate@example.com', true, '127.0.0.1'))
+    await expect(recordCandidateApplicationAndContinue(store, opportunity.job_code!, 'candidate@example.com', true))
       .rejects.toMatchObject({ code: 'job_unavailable' });
     expect(store.candidateApplications).toHaveLength(0);
-  });
-
-  it('resend requests are limited by normalized email', async () => {
-    const { store, opportunity } = await publishedOpportunity();
-    const env = resolveEnv({ RESEND_API_KEY: 'test-api-key', CANDIDATE_EMAIL_FROM: 'jobs@verified.example', CANDIDATE_EMAIL_OTP_SECRET: 'test-only-secret-with-enough-entropy' });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
-    try {
-      for (let i = 0; i < 5; i++) await startCandidateEmailVerification(store, env, opportunity.job_code!, 'candidate@example.com', true, '127.0.0.1');
-      await expect(startCandidateEmailVerification(store, env, opportunity.job_code!, ' CANDIDATE@example.com ', true, '127.0.0.1'))
-        .rejects.toMatchObject({ code: 'otp_rate_limited' });
-    } finally { vi.unstubAllGlobals(); }
   });
 });

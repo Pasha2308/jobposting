@@ -35,7 +35,6 @@ export const GET: APIRoute = async ({ locals }) => {
     ['/categories', 'weekly', '0.7'],
     ['/locations', 'weekly', '0.7'],
     ['/about', 'monthly', '0.5'],
-    ['/submit', 'monthly', '0.5'],
     ['/report', 'monthly', '0.3'],
     ['/privacy', 'yearly', '0.2'],
     ['/terms', 'yearly', '0.2'],

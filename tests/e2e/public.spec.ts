@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
  */
 
 test.describe('public discovery', () => {
-  test('homepage states the promise and offers both primary actions', async ({ page }) => {
+  test('homepage states the promise and keeps public submission disabled', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Find Your Next');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Opportunity.');
@@ -16,7 +16,9 @@ test.describe('public discovery', () => {
       'href',
       '/opportunities',
     );
-    await expect(page.getByRole('link', { name: /Submit an Opportunity/i }).first()).toHaveAttribute('href', '/submit');
+    await expect(page.getByRole('link', { name: /Submit an Opportunity/i })).toHaveCount(0);
+    await page.goto('/submit');
+    await expect(page).toHaveURL(/\/opportunities$/);
   });
 
   test('directory exposes search, sort and the full filter set', async ({ page, isMobile }) => {

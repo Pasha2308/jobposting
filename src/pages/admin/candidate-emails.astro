@@ -42,7 +42,7 @@ const leads = await requireStore(Astro.locals.env).listCandidateApplications(500
           </table>
         </div>
       ) : (
-        <div class="empty-state"><strong>No verified candidate emails yet.</strong><p>Only addresses verified with a one-time code appear here.</p></div>
+        <div class="empty-state"><strong>No candidate emails yet.</strong><p>Addresses appear here after a candidate agrees and continues to an employer’s application page.</p></div>
       )}
     </div>
   </section>

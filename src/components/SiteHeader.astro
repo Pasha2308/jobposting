@@ -27,16 +27,10 @@ const isActive = (href: string) => path === href || path.startsWith(`${href}/`);
     </nav>
 
     <div class="header-actions">
-      <a href="/submit" class="btn btn--primary">
-        Submit an opportunity
-        <Icon name="arrow-up-right" size={14} />
-      </a>
-
-      <details class="mobile-menu">
+      <details class="mobile-menu" data-mobile-menu>
         <summary aria-label="Open menu"><Icon name="menu" size={20} /></summary>
         <div class="mobile-menu__panel">
           {links.map((link) => <a href={link.href} aria-current={isActive(link.href) ? 'page' : undefined}>{link.label}</a>)}
-          <a href="/submit">Submit an opportunity</a>
           <a href="/report">Report a listing</a>
           <a href="/admin/login">Admin sign in</a>
         </div>

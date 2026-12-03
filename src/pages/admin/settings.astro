@@ -48,10 +48,10 @@ const integrations = [
     detail: 'Optional bot protection for public submissions and reports. Honeypot and rate limits still apply.',
   },
   {
-    name: 'Candidate email verification',
+    name: 'Candidate email capture',
     ok: config.candidateEmailVerification,
-    env: 'RESEND_API_KEY · CANDIDATE_EMAIL_FROM · CANDIDATE_EMAIL_OTP_SECRET',
-    detail: 'One-time candidate verification emails. Requires a verified sender domain; no candidate email is stored until the code is verified.',
+    env: 'No email provider required',
+    detail: 'Candidates enter an email and continue directly to the employer application page. One-time codes are disabled.',
   },
 ];
 
@@ -63,7 +63,7 @@ const setupChecks = [
   { label: 'Telegram webhook configured', done: config.telegram },
   { label: 'Portfolio control bot configured', done: config.portfolioControlBot },
   { label: 'Turnstile configured (optional)', done: config.turnstile },
-  { label: 'Candidate email verification configured', done: config.candidateEmailVerification },
+  { label: 'Candidate email capture enabled', done: true },
 ];
 ---
 
@@ -145,10 +145,6 @@ const setupChecks = [
               <option value="none" selected={s.ai_provider === 'none'}>Disabled (manual only)</option>
             </select>
           </div>
-          <label class="cluster tiny col-span-2" style="gap:0.5rem;color:var(--text-dim)">
-            <input type="checkbox" name="public_submissions_enabled" checked={s.public_submissions_enabled} />
-            Accept public submissions (always saved as pending review)
-          </label>
           <label class="cluster tiny col-span-2" style="gap:0.5rem;color:var(--text-dim)">
             <input type="checkbox" name="reports_enabled" checked={s.reports_enabled} />
             Accept public reports on live listings
@@ -315,7 +311,7 @@ const setupChecks = [
     const payload = {
       verification_reminder_days: Number(data.get('verification_reminder_days') ?? 14),
       source_retention_days: Number(data.get('source_retention_days') ?? 90),
-      public_submissions_enabled: data.get('public_submissions_enabled') === 'on',
+      public_submissions_enabled: false,
       reports_enabled: data.get('reports_enabled') === 'on',
       ai_provider: String(data.get('ai_provider') ?? 'groq'),
       default_currency: String(data.get('default_currency') ?? 'INR'),
